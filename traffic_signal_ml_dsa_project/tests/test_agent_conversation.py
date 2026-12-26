@@ -35,6 +35,11 @@ class AgentConversationTests(unittest.TestCase):
         def fake_request(request, timeout):
             self.assertEqual(timeout, 30)
             self.assertIn("/chat/completions", request.full_url)
+            request_payload = json.loads(request.data.decode("utf-8"))
+            self.assertEqual(
+                request_payload["response_format"],
+                {"type": "json_object"},
+            )
             return io.BytesIO(json.dumps(response).encode("utf-8"))
 
         with patch.dict(os.environ, {"TEST_LLM_KEY": "test-key"}):

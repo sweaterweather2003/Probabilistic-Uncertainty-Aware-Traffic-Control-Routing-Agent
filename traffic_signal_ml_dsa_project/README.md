@@ -382,7 +382,15 @@ active Pygame RF/router decisions:
 - Simulation result says the actual arrival and the selected forecast error.
 
 The LLM narrates the exact trace values. It does not make or change the
-traffic routing decision. Set your API key before running:
+traffic routing decision. Add your API key to the repository-root `.env` file
+before running:
+
+```text
+OPENAI_API_KEY=your-key
+```
+
+The dashboard loads that `.env` file automatically. Alternatively, set the key
+in the same PowerShell window that starts the dashboard:
 
 ```powershell
 $env:OPENAI_API_KEY = "your-key"
