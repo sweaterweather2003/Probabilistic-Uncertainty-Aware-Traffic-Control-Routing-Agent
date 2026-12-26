@@ -42,7 +42,8 @@
   </header>
   <main>
     <div class="notice">
-      This is an automated explanation made from the real trace values. It is not a real LLM conversation.
+      This is a real LLM-generated conversation made from the exact trace values.
+      The traffic decision itself remains deterministic; the LLM only narrates it.
     </div>
     <div id="chat" class="chat">
       <div id="waiting" class="waiting">Waiting for active Pygame decisions...</div>
@@ -51,7 +52,6 @@
   <script>
     const chat = document.getElementById("chat");
     const waiting = document.getElementById("waiting");
-    const seen = new Set();
 
     function number(value) {
       return Number(value).toFixed(3);
@@ -74,99 +74,37 @@
       while (chat.children.length > 160) chat.removeChild(chat.firstChild);
     }
 
-    function decisionConversation(event) {
-      const prediction = number(event.cheap_prediction);
-      const uncertainty = number(event.cheap_uncertainty);
-      addMessage(
-        "rf",
-        "Random Forest",
-        `I predict ${prediction} arrivals for this lane. My uncertainty is ${uncertainty}.`,
-        event,
-      );
+    function messageType(speaker) {
+      const value = speaker.toLowerCase();
+      if (value.includes("router")) return "router";
+      if (value.includes("reference") || value.includes("fallback")) return "reference";
+      if (value.includes("simulation") || value.includes("result")) return "outcome";
+      return "rf";
+    }
 
-      const probability = event.router_probability == null
-        ? null
-        : Number(event.router_probability);
-      const threshold = event.threshold == null
-        ? null
-        : Number(event.threshold);
-
-      if (probability == null) {
+    function handleEvent(payload) {
+      if (payload.kind === "conversation_error") {
         addMessage(
           "router",
-          "Router",
-          "No router is active in this pipeline, so I will use the Random Forest forecast.",
-          event,
+          "Conversation LLM error",
+          payload.message,
+          payload.trace || {},
         );
-      } else {
-        addMessage(
-          "router",
-          "Router",
-          `I estimate a ${(probability * 100).toFixed(1)}% chance that the Random Forest forecast is good enough. The threshold is ${(threshold * 100).toFixed(1)}%.`,
-          event,
-        );
-        if (event.decision === "escalate") {
-          addMessage(
-            "router",
-            "Router",
-            `I do not trust the cheap forecast here, so I am escalating.`,
-            event,
-          );
-        } else {
-          addMessage(
-            "router",
-            "Router",
-            `The cheap forecast is good enough, so I will use it.`,
-            event,
-          );
-        }
+        return;
       }
-
-      if (event.reference_model) {
+      if (payload.kind !== "conversation") return;
+      const trace = payload.trace || {};
+      for (const message of payload.messages) {
         addMessage(
-          "reference",
-          "Reference / fallback",
-          `My forecast is ${number(event.reference_prediction)}.`,
-          event,
-        );
-      } else {
-        addMessage(
-          "reference",
-          "Reference / fallback",
-          "I was not needed for this decision.",
-          event,
+          messageType(message.speaker),
+          message.speaker,
+          message.text,
+          trace,
         );
       }
     }
 
-    function outcomeConversation(event) {
-      const actual = number(event.actual);
-      const selected = number(event.selected_prediction);
-      const error = number(event.selected_error);
-      addMessage(
-        "outcome",
-        "Simulation result",
-        `The real next arrival was ${actual}. The selected forecast was ${selected}, so it was off by ${error}.`,
-        event,
-      );
-    }
-
-    function handleEvent(event) {
-      if (event.source !== "pygame" || event.pipeline !== "agentic") return;
-      const key = [
-        event.run_id,
-        event.kind,
-        event.step,
-        event.intersection,
-        event.direction,
-      ].join(":");
-      if (seen.has(key)) return;
-      seen.add(key);
-      if (event.kind === "decision") decisionConversation(event);
-      if (event.kind === "outcome") outcomeConversation(event);
-    }
-
-    const source = new EventSource("/events");
+    const source = new EventSource("/conversation-events");
     source.onmessage = (message) => handleEvent(JSON.parse(message.data));
   </script>
 </body>

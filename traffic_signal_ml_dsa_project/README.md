@@ -372,7 +372,8 @@ batch traces, so the dashboard compares the active game without mixing batch
 and interactive measurements.
 
 Click `Open agent conversation` to open a separate browser window. It uses
-plain-language narration for the active Pygame RF/router decisions:
+an OpenAI-compatible LLM to create a real colloquial conversation from the
+active Pygame RF/router decisions:
 
 - Random Forest says what it predicted and how uncertain it is.
 - Router says how likely it thinks the cheap forecast is to succeed.
@@ -380,8 +381,26 @@ plain-language narration for the active Pygame RF/router decisions:
 - Reference/fallback says whether it was called.
 - Simulation result says the actual arrival and the selected forecast error.
 
-This is automated narration from the real trace values, not a real
-LLM-generated conversation.
+The LLM narrates the exact trace values. It does not make or change the
+traffic routing decision. Set your API key before running:
+
+```powershell
+$env:OPENAI_API_KEY = "your-key"
+```
+
+For an OpenAI-compatible provider or local endpoint:
+
+```powershell
+python -m tools.run_router_dashboard_pipeline --steps 300 `
+  --conversation-model "YOUR_MODEL" `
+  --conversation-base-url "https://YOUR_PROVIDER/v1" `
+  --conversation-api-key-env "FRONTIER_API_KEY" `
+  --conversation-every 16
+```
+
+`--conversation-every 16` means the LLM narrates one agentic event for every
+16 agentic trace events. Lower values create more conversations and more API
+calls.
 
 ```powershell
 python tools/generate_sample_data.py

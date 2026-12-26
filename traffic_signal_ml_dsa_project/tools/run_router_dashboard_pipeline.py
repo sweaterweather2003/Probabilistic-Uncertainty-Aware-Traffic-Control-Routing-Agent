@@ -11,6 +11,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from tools.router_dashboard import DashboardHandler
+from ml.agent_conversation import LLMConversationNarrator
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -103,6 +104,10 @@ def run(
     host,
     port,
     open_browser,
+    conversation_model,
+    conversation_base_url,
+    conversation_api_key_env,
+    conversation_every,
 ):
     lane_forecaster = Path(lane_forecaster).resolve()
     router_model = (
@@ -173,11 +178,18 @@ def run(
         "agentic": str(agentic_trace),
         "pygame": str(active_trace),
     }
+    conversation_narrator = LLMConversationNarrator(
+        model=conversation_model,
+        base_url=conversation_base_url,
+        api_key_env=conversation_api_key_env,
+        narrate_every=conversation_every,
+    )
     handler = partial(
         DashboardHandler,
         event_paths=event_paths,
         preview_paths={"pygame": preview_path},
         game_launcher=launch_pygame,
+        conversation_narrator=conversation_narrator,
     )
     server = ThreadingHTTPServer((host, port), handler)
     server_thread = threading.Thread(
@@ -295,12 +307,31 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument(
+        "--conversation-model",
+        default="gpt-4o-mini",
+    )
+    parser.add_argument(
+        "--conversation-base-url",
+        default="https://api.openai.com/v1",
+    )
+    parser.add_argument(
+        "--conversation-api-key-env",
+        default="OPENAI_API_KEY",
+    )
+    parser.add_argument(
+        "--conversation-every",
+        type=int,
+        default=16,
+    )
     args = parser.parse_args()
 
     if args.steps < 1:
         parser.error("--steps must be positive.")
     if not 0 <= args.tau <= 1:
         parser.error("--tau must be in [0, 1].")
+    if args.conversation_every < 1:
+        parser.error("--conversation-every must be positive.")
 
     run(
         steps=args.steps,
@@ -312,6 +343,10 @@ def main():
         host=args.host,
         port=args.port,
         open_browser=not args.no_browser,
+        conversation_model=args.conversation_model,
+        conversation_base_url=args.conversation_base_url,
+        conversation_api_key_env=args.conversation_api_key_env,
+        conversation_every=args.conversation_every,
     )
 
 
