@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Traffic Forecast Handoff Monitor</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #08111f;
+      --panel: #101c2d;
+      --panel2: #142338;
+      --line: #29415f;
+      --text: #ecf4ff;
+      --muted: #91a8c4;
+      --rf: #67d7ff;
+      --agent: #8cffb7;
+      --warn: #ffce73;
+      --danger: #ff7b8a;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: Segoe UI, Arial, sans-serif; }
+    header { padding: 22px 28px; border-bottom: 1px solid var(--line); background: #0b1727; }
+    h1 { margin: 0; font-size: 24px; }
+    .sub { color: var(--muted); margin-top: 6px; }
+    main { padding: 24px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+    .pipeline.rf { border-top: 4px solid var(--rf); }
+    .pipeline.agentic { border-top: 4px solid var(--agent); }
+    .title-row { display: flex; justify-content: space-between; align-items: center; }
+    .badge { border-radius: 999px; padding: 5px 10px; font-size: 12px; background: #1d334e; color: var(--muted); }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0; }
+    .metric { background: var(--panel2); border-radius: 8px; padding: 12px; }
+    .metric .value { font-size: 22px; font-weight: 700; }
+    .metric .label { color: var(--muted); font-size: 12px; }
+    .conversation { background: #091522; border: 1px solid var(--line); border-radius: 8px; padding: 14px; min-height: 205px; }
+    .speaker { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+    .message { margin: 5px 0 14px; font-size: 14px; line-height: 1.45; }
+    .decision-use { color: var(--agent); }
+    .decision-escalate { color: var(--warn); }
+    .timeline { margin-top: 18px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); }
+    .status { color: var(--muted); }
+    .live { color: var(--agent); }
+    .pygame-panel { margin-top: 18px; }
+    .pygame-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 16px; }
+    .pygame-card { background: var(--panel2); border-radius: 10px; padding: 12px; }
+    .pygame-preview {
+      width: 100%;
+      min-height: 280px;
+      max-height: 520px;
+      object-fit: contain;
+      background: #050b13;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .pygame-placeholder {
+      display: grid;
+      place-items: center;
+      min-height: 280px;
+      background: #050b13;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    button {
+      background: #1f6f8b;
+      border: 0;
+      color: white;
+      border-radius: 8px;
+      padding: 10px 14px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; }
+      .metrics { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Traffic Forecast Handoff Monitor</h1>
+    <div class="sub">Separate real-time comparison: Random Forest only versus Agentic RF + uncertainty router</div>
+  </header>
+  <main>
+    <div class="grid">
+      <section class="panel pipeline rf">
+        <div class="title-row"><h2>Random Forest only</h2><span class="badge" id="rf-status">Waiting</span></div>
+        <div class="metrics" id="rf-metrics"></div>
+        <div class="conversation" id="rf-conversation">Waiting for RF events...</div>
+      </section>
+      <section class="panel pipeline agentic">
+        <div class="title-row"><h2>Agentic RF + router</h2><span class="badge" id="agentic-status">Waiting</span></div>
+        <div class="metrics" id="agentic-metrics"></div>
+        <div class="conversation" id="agentic-conversation">Waiting for agentic events...</div>
+      </section>
+    </div>
+    <section class="panel pygame-panel">
+      <div class="title-row">
+        <h2>Active Pygame comparison from one game</h2>
+        <div>
+          <button id="open-conversation" type="button">Open agent conversation</button>
+          <button id="open-game" type="button">Open Pygame window</button>
+        </div>
+      </div>
+      <p class="sub">The game uses one shared state. RF-only and agentic forecasts are evaluated from the same decision and actual outcome.</p>
+      <div class="pygame-grid">
+        <div class="pygame-card">
+          <h3>Same-game RF-only</h3>
+          <div class="metrics" id="active-rf-metrics"></div>
+          <div id="pygame-placeholder" class="pygame-placeholder">Pygame is not open.</div>
+          <img id="pygame-preview" class="pygame-preview" alt="Pygame preview" hidden>
+        </div>
+        <div class="pygame-card">
+          <h3>Same-game agentic</h3>
+          <div class="metrics" id="active-agentic-metrics"></div>
+        </div>
+      </div>
+    </section>
+    <section class="panel timeline">
+      <div class="title-row"><h2>Real-time decision timeline</h2><span class="status" id="stream-status">Connecting...</span></div>
+      <table>
+        <thead><tr><th>Time</th><th>Pipeline</th><th>State</th><th>Cheap</th><th>P(success)</th><th>Decision</th><th>Selected</th><th>Actual/Error</th></tr></thead>
+        <tbody id="timeline"></tbody>
+      </table>
+    </section>
+  </main>
+  <script>
+    const state = {
+      rf: { decisions: 0, outcomes: 0, cheapError: 0, selectedError: 0, escalations: 0, last: null },
+      agentic: { decisions: 0, outcomes: 0, cheapError: 0, selectedError: 0, escalations: 0, last: null },
+      "active-rf": { decisions: 0, outcomes: 0, cheapError: 0, selectedError: 0, escalations: 0, last: null },
+      "active-agentic": { decisions: 0, outcomes: 0, cheapError: 0, selectedError: 0, escalations: 0, last: null }
+    };
+    const timeline = document.getElementById("timeline");
+    const preview = document.getElementById("pygame-preview");
+    const placeholder = document.getElementById("pygame-placeholder");
+
+    async function openGame() {
+      const response = await fetch("/open-game");
+      const result = await response.json();
+      document.getElementById("open-game").textContent =
+        result.status === "already_running" ? "Pygame already running" : "Pygame launched";
+      refreshPreview();
+    }
+
+    function openConversation() {
+      window.open(
+        "/conversation",
+        "agent-conversation",
+        "width=900,height=700",
+      );
+    }
+
+    function refreshPreview() {
+      preview.src = "/preview/pygame.png?cache=" + Date.now();
+    }
+
+    preview.addEventListener("click", openGame);
+    placeholder.addEventListener("click", openGame);
+    preview.addEventListener("load", () => {
+      preview.hidden = false;
+      placeholder.hidden = true;
+    });
+    preview.addEventListener("error", () => {
+      preview.hidden = true;
+      placeholder.hidden = false;
+    });
+    document.getElementById("open-game").addEventListener("click", openGame);
+    document.getElementById("open-conversation").addEventListener("click", openConversation);
+    setInterval(refreshPreview, 1000);
+    refreshPreview();
+
+    function metric(label, value) {
+      return `<div class="metric"><div class="value">${value}</div><div class="label">${label}</div></div>`;
+    }
+
+    function renderMetrics(name) {
+      const s = state[name];
+      const cheap = s.outcomes ? (s.cheapError / s.outcomes).toFixed(3) : "n/a";
+      const selected = s.outcomes ? (s.selectedError / s.outcomes).toFixed(3) : "n/a";
+      const escalation = s.decisions ? (100 * s.escalations / s.decisions).toFixed(1) + "%" : "n/a";
+      document.getElementById(name + "-metrics").innerHTML =
+        metric("Decisions", s.decisions) +
+        metric("Mean selected error", selected) +
+        metric("Escalation rate", escalation) +
+        metric("Outcomes", s.outcomes) +
+        metric("Mean cheap error", cheap) +
+        metric("Last P(success)", s.last && s.last.router_probability != null ? Number(s.last.router_probability).toFixed(3) : "n/a");
+    }
+
+    function renderConversation(name, event) {
+      const isAgentic = name === "agentic" || name === "active-agentic";
+      const probability = event.router_probability == null ? "n/a" : Number(event.router_probability).toFixed(3);
+      const threshold = event.threshold == null ? "n/a" : Number(event.threshold).toFixed(3);
+      const decisionClass = event.decision === "escalate" ? "decision-escalate" : "decision-use";
+      const conversation = document.getElementById(name + "-conversation");
+      if (conversation) conversation.innerHTML =
+        `<div class="speaker">Cheap model — Random Forest</div>` +
+        `<div class="message">Prediction ${Number(event.cheap_prediction).toFixed(3)}; uncertainty ${Number(event.cheap_uncertainty).toFixed(3)}</div>` +
+        (isAgentic
+          ? `<div class="speaker">Uncertainty router</div><div class="message">P(success) ${probability}; threshold ${threshold}<br><b class="${decisionClass}">${event.decision || "waiting"}</b>: ${event.reason || ""}</div>`
+          : `<div class="speaker">Decision</div><div class="message"><b class="decision-use">use_cheap</b>: no router was configured</div>`) +
+        `<div class="speaker">${isAgentic ? "Higher/reference model" : "Selected model"}</div>` +
+        `<div class="message">${event.reference_model || "Random Forest"}: ${event.reference_prediction == null ? "not called" : Number(event.reference_prediction).toFixed(3)}</div>` +
+        `<div class="speaker">Selected forecast</div><div class="message">${event.selected_model || "Random Forest"}: ${Number(event.selected_prediction).toFixed(3)}</div>`;
+    }
+
+    function addTimeline(event) {
+      const row = document.createElement("tr");
+      const time = event.timestamp_utc ? event.timestamp_utc.substring(11, 19) : "--";
+      const stateText = `${event.intersection || ""}/${event.direction || ""} step ${event.step ?? ""}`;
+      const actual = event.kind === "outcome"
+        ? `${Number(event.actual).toFixed(3)} / ${Number(event.selected_error).toFixed(3)}`
+        : "pending";
+      row.innerHTML =
+        `<td>${time}</td><td>${event.source || event.pipeline}</td><td>${stateText}</td>` +
+        `<td>${Number(event.cheap_prediction).toFixed(3)}</td>` +
+        `<td>${event.router_probability == null ? "n/a" : Number(event.router_probability).toFixed(3)}</td>` +
+        `<td>${event.decision || "outcome"}</td>` +
+        `<td>${Number(event.selected_prediction).toFixed(3)}</td><td>${actual}</td>`;
+      timeline.prepend(row);
+      while (timeline.rows.length > 80) timeline.deleteRow(-1);
+    }
+
+    function handleEvent(event) {
+      let name = event.pipeline === "agentic" ? "agentic" : "rf";
+      if (event.source === "pygame") {
+        name = event.pipeline === "agentic" ? "active-agentic" : "active-rf";
+      }
+      const s = state[name];
+      s.last = event;
+      const status = document.getElementById(name + "-status");
+      if (status) {
+        status.textContent = "Live";
+        status.className = "badge live";
+      }
+      if (event.kind === "decision") {
+        s.decisions += 1;
+        if (event.decision === "escalate") s.escalations += 1;
+        renderConversation(name, event);
+      } else if (event.kind === "outcome") {
+        s.outcomes += 1;
+        s.cheapError += Number(event.cheap_error);
+        s.selectedError += Number(event.selected_error);
+      }
+      renderMetrics(name);
+      addTimeline(event);
+    }
+
+    renderMetrics("rf");
+    renderMetrics("agentic");
+    renderMetrics("active-rf");
+    renderMetrics("active-agentic");
+    const source = new EventSource("/events");
+    source.onopen = () => document.getElementById("stream-status").textContent = "Live";
+    source.onmessage = (message) => handleEvent(JSON.parse(message.data));
+    source.onerror = () => document.getElementById("stream-status").textContent = "Reconnecting...";
+  </script>
+</body>
+</html>

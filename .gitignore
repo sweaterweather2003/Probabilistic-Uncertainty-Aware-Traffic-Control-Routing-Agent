@@ -1,0 +1,55 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+.venv-*/
+venv/
+env/
+ENV/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Test, coverage, and type-checker caches
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.pytype/
+.ruff_cache/
+
+# Build and packaging artifacts
+build/
+dist/
+*.egg-info/
+
+# Editor and operating-system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Handoff-router generated outputs
+*.pkl
+records*.jsonl
+smoke_records.jsonl
+results.csv
+per_item.csv
+pareto.png
+
+# Traffic-project generated data and models
+traffic_signal_ml_dsa_project/router_records.jsonl
+traffic_signal_ml_dsa_project/data/network_simulation_log_v2.csv
+traffic_signal_ml_dsa_project/models_saved/*.joblib
+traffic_signal_ml_dsa_project/models_saved/*.joblib.tmp
+traffic_signal_ml_dsa_project/models_saved/*.zip
+traffic_signal_ml_dsa_project/results/router_dashboard/*.jsonl
+traffic_signal_ml_dsa_project/results/router_dashboard/*.png
+traffic_signal_ml_dsa_project/results/router_smoke/*.joblib

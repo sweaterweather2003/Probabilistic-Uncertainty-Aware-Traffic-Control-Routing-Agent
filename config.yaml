@@ -1,0 +1,21 @@
+# mock: true runs offline with simulated models (tests the code, NOT the hypothesis)
+mock: true
+small:
+  model: Qwen/Qwen2.5-7B-Instruct
+  base_url: http://localhost:8000/v1     # vLLM server
+  api_key_env: SMALL_API_KEY
+  prefill: true                          # continue the assistant message (vLLM)
+  logprobs: true
+  price_in: 0.05                         # $ per 1M tokens: replace with your cost
+  price_out: 0.10
+frontier:
+  model: YOUR_FRONTIER_MODEL
+  base_url: https://YOUR_PROVIDER/v1     # any OpenAI-compatible endpoint
+  api_key_env: FRONTIER_API_KEY
+  prefill: false
+  logprobs: false
+  price_in: 3.0
+  price_out: 15.0
+data: {name: gsm8k, max_steps: 10}
+human: {mode: off, cost: 0.50, budget: 0}   # mode: off | cli | oracle_sim
+seed: 0

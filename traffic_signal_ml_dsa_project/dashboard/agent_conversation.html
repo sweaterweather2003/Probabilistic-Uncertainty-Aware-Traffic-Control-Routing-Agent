@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Active Agent Conversation</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #07111d;
+      --panel: #0d1b2b;
+      --line: #29415f;
+      --text: #ecf4ff;
+      --muted: #91a8c4;
+      --rf: #67d7ff;
+      --router: #ffce73;
+      --reference: #bda6ff;
+      --outcome: #8cffb7;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: Segoe UI, Arial, sans-serif; }
+    header { padding: 18px 22px; border-bottom: 1px solid var(--line); background: #0b1727; }
+    h1 { margin: 0; font-size: 22px; }
+    .sub { color: var(--muted); margin-top: 5px; line-height: 1.45; }
+    main { padding: 18px; }
+    .notice { background: #1b2a3d; border: 1px solid var(--line); border-radius: 9px; padding: 11px 13px; color: var(--muted); margin-bottom: 14px; }
+    .chat { display: flex; flex-direction: column; gap: 12px; height: calc(100vh - 170px); overflow-y: auto; padding-right: 4px; }
+    .message { max-width: 88%; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; line-height: 1.45; background: var(--panel); }
+    .message.rf { align-self: flex-start; border-left: 4px solid var(--rf); }
+    .message.router { align-self: flex-end; border-right: 4px solid var(--router); }
+    .message.reference { align-self: flex-start; border-left: 4px solid var(--reference); }
+    .message.outcome { align-self: flex-end; border-right: 4px solid var(--outcome); }
+    .speaker { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 5px; }
+    .state { color: var(--muted); font-size: 11px; margin-top: 7px; }
+    .waiting { color: var(--muted); text-align: center; margin-top: 30px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Active Agent Conversation</h1>
+    <div class="sub">Plain-language narration of the RF and uncertainty-router decisions from the active Pygame game.</div>
+  </header>
+  <main>
+    <div class="notice">
+      This is an automated explanation made from the real trace values. It is not a real LLM conversation.
+    </div>
+    <div id="chat" class="chat">
+      <div id="waiting" class="waiting">Waiting for active Pygame decisions...</div>
+    </div>
+  </main>
+  <script>
+    const chat = document.getElementById("chat");
+    const waiting = document.getElementById("waiting");
+    const seen = new Set();
+
+    function number(value) {
+      return Number(value).toFixed(3);
+    }
+
+    function stateText(event) {
+      return `${event.intersection || "?"}/${event.direction || "?"}, step ${event.step ?? "?"}`;
+    }
+
+    function addMessage(type, speaker, text, event) {
+      if (waiting) waiting.remove();
+      const element = document.createElement("div");
+      element.className = `message ${type}`;
+      element.innerHTML =
+        `<div class="speaker">${speaker}</div>` +
+        `<div>${text}</div>` +
+        `<div class="state">${stateText(event)} · ${event.timestamp_utc ? event.timestamp_utc.substring(11, 19) : ""}</div>`;
+      chat.appendChild(element);
+      chat.scrollTop = chat.scrollHeight;
+      while (chat.children.length > 160) chat.removeChild(chat.firstChild);
+    }
+
+    function decisionConversation(event) {
+      const prediction = number(event.cheap_prediction);
+      const uncertainty = number(event.cheap_uncertainty);
+      addMessage(
+        "rf",
+        "Random Forest",
+        `I predict ${prediction} arrivals for this lane. My uncertainty is ${uncertainty}.`,
+        event,
+      );
+
+      const probability = event.router_probability == null
+        ? null
+        : Number(event.router_probability);
+      const threshold = event.threshold == null
+        ? null
+        : Number(event.threshold);
+
+      if (probability == null) {
+        addMessage(
+          "router",
+          "Router",
+          "No router is active in this pipeline, so I will use the Random Forest forecast.",
+          event,
+        );
+      } else {
+        addMessage(
+          "router",
+          "Router",
+          `I estimate a ${(probability * 100).toFixed(1)}% chance that the Random Forest forecast is good enough. The threshold is ${(threshold * 100).toFixed(1)}%.`,
+          event,
+        );
+        if (event.decision === "escalate") {
+          addMessage(
+            "router",
+            "Router",
+            `I do not trust the cheap forecast here, so I am escalating.`,
+            event,
+          );
+        } else {
+          addMessage(
+            "router",
+            "Router",
+            `The cheap forecast is good enough, so I will use it.`,
+            event,
+          );
+        }
+      }
+
+      if (event.reference_model) {
+        addMessage(
+          "reference",
+          "Reference / fallback",
+          `My forecast is ${number(event.reference_prediction)}.`,
+          event,
+        );
+      } else {
+        addMessage(
+          "reference",
+          "Reference / fallback",
+          "I was not needed for this decision.",
+          event,
+        );
+      }
+    }
+
+    function outcomeConversation(event) {
+      const actual = number(event.actual);
+      const selected = number(event.selected_prediction);
+      const error = number(event.selected_error);
+      addMessage(
+        "outcome",
+        "Simulation result",
+        `The real next arrival was ${actual}. The selected forecast was ${selected}, so it was off by ${error}.`,
+        event,
+      );
+    }
+
+    function handleEvent(event) {
+      if (event.source !== "pygame" || event.pipeline !== "agentic") return;
+      const key = [
+        event.run_id,
+        event.kind,
+        event.step,
+        event.intersection,
+        event.direction,
+      ].join(":");
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (event.kind === "decision") decisionConversation(event);
+      if (event.kind === "outcome") outcomeConversation(event);
+    }
+
+    const source = new EventSource("/events");
+    source.onmessage = (message) => handleEvent(JSON.parse(message.data));
+  </script>
+</body>
+</html>

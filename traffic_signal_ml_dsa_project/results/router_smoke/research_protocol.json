@@ -1,0 +1,99 @@
+{
+  "claim": "Test whether forecast-confidence weighting and downstream-storage weighting improve the existing spillback controller under demand, incident, and sensor stress.",
+  "primary_controller": "uncertainty_spillback",
+  "primary_baseline": "spillback",
+  "primary_metrics": [
+    "average_wait_steps",
+    "average_queue"
+  ],
+  "primary_scenarios": [
+    "nominal",
+    "combined_stress"
+  ],
+  "evaluation_seeds": [
+    42,
+    43
+  ],
+  "topologies": [
+    {
+      "name": "grid_2x2",
+      "nodes": [
+        "N00",
+        "N01",
+        "N10",
+        "N11"
+      ],
+      "edges": [
+        [
+          "N00",
+          "N01"
+        ],
+        [
+          "N00",
+          "N10"
+        ],
+        [
+          "N01",
+          "N11"
+        ],
+        [
+          "N10",
+          "N11"
+        ]
+      ]
+    }
+  ],
+  "all_scenarios": [
+    "nominal",
+    "low_demand",
+    "peak_demand",
+    "demand_shift",
+    "noisy_sensors",
+    "missing_sensors",
+    "incident_A_B",
+    "incident_recovery",
+    "combined_stress",
+    "routing_feedback"
+  ],
+  "all_controllers": [
+    "fixed",
+    "longest_queue",
+    "max_pressure",
+    "forecast",
+    "spillback",
+    "confidence_forecast",
+    "storage_forecast",
+    "uncertainty_spillback_no_rf",
+    "uncertainty_spillback"
+  ],
+  "statistical_analysis": {
+    "pairing": "same topology, scenario, and random seed across controllers",
+    "primary_test": "two-sided wilcoxon signed-rank test on paired differences",
+    "confidence_interval": "95% Student-t interval on paired mean difference",
+    "effect_size": "Cohen's dz from paired differences",
+    "multiple_testing": "Holm adjustment per metric across all controller/topology/scenario comparisons against spillback."
+  },
+  "resilience_metrics": {
+    "gridlock_percolation_index": "Per-step longest chain of adjacent directed links at or above 90% queue capacity, normalized by the total directed internal links, then averaged over the run.",
+    "resilience_index": "One minus cumulative positive queue excess above the pre-incident baseline, divided by network queue capacity times post-onset steps; clipped to [0, 1].",
+    "time_to_recovery_steps": "Steps from capacity restoration until total queue is at or below baseline plus max(1 vehicle, 10% of baseline) for five consecutive steps; null if recovery is not observed.",
+    "incident_scenario": "incident_recovery with a temporary 25% capacity edge, starting at 25% and restoring after 25% of the run.",
+    "interpretation_limits": "These are simulator-defined operational metrics, not a universal percolation threshold or infrastructure resilience standard."
+  },
+  "adaptive_forecasting": {
+    "target_coverage": 0.95,
+    "update": "After each forecast target is observed, update the adaptive miscoverage level as alpha_t + 0.01 * (0.05 - miss_t), clipped to [0.005, 0.5].",
+    "score_window": 256,
+    "initial_scores": "PEMS block-conformal calibration residuals, scaled to simulated units.",
+    "feedback": "Simulator arrivals are used only after each corresponding forecast has been issued.",
+    "guarantee_scope": "Empirical online adaptation only. No distribution-free coverage guarantee is claimed under arbitrary temporal dependence or PEMS-to-simulator distribution shift."
+  },
+  "dynamic_route_choice": {
+    "scenario": "routing_feedback",
+    "candidate_routes": "Up to eight loop-free paths per origin/destination.",
+    "choice_rule": "Seeded softmax choice over current nonnegative edge costs, including travel time, capacity, downstream queue, and signal delay.",
+    "update_interval_steps": 3,
+    "temperature": 1.0,
+    "interpretation": "A dynamic stochastic-logit route response; not a solved or converged Stochastic User Equilibrium."
+  }
+}

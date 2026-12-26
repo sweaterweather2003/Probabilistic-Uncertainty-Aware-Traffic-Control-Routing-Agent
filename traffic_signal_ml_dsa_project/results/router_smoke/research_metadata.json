@@ -1,0 +1,291 @@
+{
+  "purpose": "Matched-seed network traffic controller research experiment",
+  "protocol": "results\\router_smoke\\research_protocol.json",
+  "evidence_scope": "The point forecaster is trained and validated on PEMS, and its initial intervals are calibrated on a held-out PEMS split. Simulator-generated arrivals are scored only after each forecast is issued; those delayed outcomes update online interval calibration but never refit or select the point model. This is adaptive cross-domain simulation evaluation, not a frozen zero-shot interval test or field deployment validation.",
+  "adaptive_forecasting": {
+    "target_coverage": 0.95,
+    "update": "After each forecast target is observed, update the adaptive miscoverage level as alpha_t + 0.01 * (0.05 - miss_t), clipped to [0.005, 0.5].",
+    "score_window": 256,
+    "initial_scores": "PEMS block-conformal calibration residuals, scaled to simulated units.",
+    "feedback": "Simulator arrivals are used only after each corresponding forecast has been issued.",
+    "guarantee_scope": "Empirical online adaptation only. No distribution-free coverage guarantee is claimed under arbitrary temporal dependence or PEMS-to-simulator distribution shift."
+  },
+  "dynamic_route_choice": {
+    "scenario": "routing_feedback",
+    "candidate_routes": "Up to eight loop-free paths per origin/destination.",
+    "choice_rule": "Seeded softmax choice over current nonnegative edge costs, including travel time, capacity, downstream queue, and signal delay.",
+    "update_interval_steps": 3,
+    "temperature": 1.0,
+    "interpretation": "A dynamic stochastic-logit route response; not a solved or converged Stochastic User Equilibrium."
+  },
+  "resilience_metrics": {
+    "gridlock_percolation_index": "Per-step longest chain of adjacent directed links at or above 90% queue capacity, normalized by the total directed internal links, then averaged over the run.",
+    "resilience_index": "One minus cumulative positive queue excess above the pre-incident baseline, divided by network queue capacity times post-onset steps; clipped to [0, 1].",
+    "time_to_recovery_steps": "Steps from capacity restoration until total queue is at or below baseline plus max(1 vehicle, 10% of baseline) for five consecutive steps; null if recovery is not observed.",
+    "incident_scenario": "incident_recovery with a temporary 25% capacity edge, starting at 25% and restoring after 25% of the run.",
+    "interpretation_limits": "These are simulator-defined operational metrics, not a universal percolation threshold or infrastructure resilience standard."
+  },
+  "random_seed_policy": {
+    "evaluation_seeds": [
+      42,
+      43
+    ],
+    "pems_sampling_seed": 42
+  },
+  "training": {
+    "datasets": [
+      {
+        "name": "PEMS03.npz",
+        "time_steps": 26208,
+        "sensors": 358,
+        "train_end_time_index": 18345,
+        "validation_end_time_index": 22276,
+        "calibration_end_time_index": 26208,
+        "samples": {
+          "train": 1000,
+          "validation": 1000,
+          "calibration": 1000
+        }
+      },
+      {
+        "name": "PEMS04.npz",
+        "time_steps": 16992,
+        "sensors": 307,
+        "train_end_time_index": 11894,
+        "validation_end_time_index": 14443,
+        "calibration_end_time_index": 16992,
+        "samples": {
+          "train": 1000,
+          "validation": 1000,
+          "calibration": 996
+        }
+      },
+      {
+        "name": "PEMS07.npz",
+        "time_steps": 28224,
+        "sensors": 883,
+        "train_end_time_index": 19756,
+        "validation_end_time_index": 23990,
+        "calibration_end_time_index": 28224,
+        "samples": {
+          "train": 1000,
+          "validation": 1000,
+          "calibration": 996
+        }
+      },
+      {
+        "name": "PEMS08.npz",
+        "time_steps": 17856,
+        "sensors": 170,
+        "train_end_time_index": 12499,
+        "validation_end_time_index": 15177,
+        "calibration_end_time_index": 17856,
+        "samples": {
+          "train": 1000,
+          "validation": 1000,
+          "calibration": 999
+        }
+      }
+    ],
+    "max_samples_per_dataset_per_split": 1000,
+    "train_samples": 4000,
+    "validation_samples": 4000,
+    "calibration_samples": 3991,
+    "calibration_blocks": 334,
+    "validation_mae_standardized": 0.15417944334820827,
+    "target": "next-step PEMS sensor flow, standardized per sensor",
+    "features": [
+      "five preceding PEMS sensor-flow observations, standardized per sensor"
+    ],
+    "model": "RandomForestRegressor, 160 trees, max_depth=12, min_samples_leaf=2, random_state=42",
+    "split": "Chronological per-dataset split: first 70% train, next 15% validation, final 15% conformal calibration. Fit train-only for validation diagnostics, then refit on train plus validation before computing calibration residuals.",
+    "interval": "95% initial block-conformal interval from the maximum residual within non-overlapping 12-step sensor blocks in the held-out PEMS calibration split. Dependence across blocks and PEMS-to-simulator domain shift mean nominal coverage is not guaranteed; simulation coverage is measured separately and interval width adapts online using only previously observed simulator outcomes.",
+    "calibration_radius_standardized": 0.9213828133985332,
+    "calibration_block_steps": 12,
+    "simulation_unit_conversion": "PEMS standardized forecasts are mapped to simulated arrivals using expected arrivals_per_step * demand_multiplier / (intersection_count * 2); scale is max(sqrt(expected_mean), 0.25). This uses configuration only, not simulated test targets.",
+    "data_splits": {
+      "train": "first 70% of each PEMS sensor time series",
+      "validation": "next 15% of each PEMS sensor time series",
+      "calibration": "final 15% of each PEMS sensor time series",
+      "final_point_model_fit": "train on first 70% for validation diagnostics, then refit on train plus validation; calibration remains held out",
+      "simulation_test": "independent simulator runs; each outcome is scored after forecast issue and then may update online interval calibration"
+    }
+  },
+  "experiment": {
+    "preregistered_claim": "Test whether forecast-confidence weighting and downstream-storage weighting improve the existing spillback controller under demand, incident, and sensor stress.",
+    "primary_controller": "uncertainty_spillback",
+    "primary_baseline": "spillback",
+    "primary_metrics": [
+      "average_wait_steps",
+      "average_queue"
+    ],
+    "primary_scenarios": [
+      "nominal",
+      "combined_stress"
+    ],
+    "steps_per_evaluation": 30,
+    "scenario_count": 10,
+    "evaluation_seed_count": 2,
+    "topologies": [
+      {
+        "name": "grid_2x2",
+        "nodes": [
+          "N00",
+          "N01",
+          "N10",
+          "N11"
+        ],
+        "edges": [
+          [
+            "N00",
+            "N01"
+          ],
+          [
+            "N00",
+            "N10"
+          ],
+          [
+            "N01",
+            "N11"
+          ],
+          [
+            "N10",
+            "N11"
+          ]
+        ]
+      }
+    ],
+    "primary_inference": {
+      "controller": "uncertainty_spillback",
+      "baseline": "spillback",
+      "metrics": [
+        "average_wait_steps",
+        "average_queue"
+      ],
+      "scenarios": [
+        "nominal",
+        "combined_stress"
+      ]
+    },
+    "statistical_analysis": {
+      "pairing": "same topology, scenario, and random seed across controllers",
+      "primary_test": "two-sided wilcoxon signed-rank test on paired differences",
+      "confidence_interval": "95% Student-t interval on paired mean difference",
+      "effect_size": "Cohen's dz from paired differences",
+      "multiple_testing": "Holm adjustment per metric across all controller/topology/scenario comparisons",
+      "exploratory_comparisons": "All controller comparisons against spillback are reported; primary hypotheses are uncertainty_spillback versus spillback for average wait and average queue in nominal and combined_stress."
+    },
+    "controllers": [
+      "fixed",
+      "longest_queue",
+      "max_pressure",
+      "forecast",
+      "spillback",
+      "confidence_forecast",
+      "storage_forecast",
+      "uncertainty_spillback_no_rf",
+      "uncertainty_spillback"
+    ],
+    "primary_paired_baseline": "spillback",
+    "scenarios": {
+      "nominal": {},
+      "low_demand": {
+        "demand_multiplier": 0.5
+      },
+      "peak_demand": {
+        "demand_multiplier": 1.75
+      },
+      "demand_shift": {
+        "demand_shift_schedule": [
+          [
+            0.3,
+            1.75
+          ],
+          [
+            0.65,
+            0.55
+          ]
+        ]
+      },
+      "noisy_sensors": {
+        "sensor_noise": 0.15
+      },
+      "missing_sensors": {
+        "missing_sensor_probability": 0.3
+      },
+      "incident_A_B": {
+        "incident_edge": "A-B",
+        "incident_capacity_factor": 0.25
+      },
+      "incident_recovery": {
+        "incident_edge": "A-B",
+        "incident_capacity_factor": 0.25,
+        "incident_start_fraction": 0.25,
+        "incident_duration_fraction": 0.25,
+        "dynamic_route_choice": true
+      },
+      "combined_stress": {
+        "demand_multiplier": 1.5,
+        "sensor_noise": 0.15,
+        "missing_sensor_probability": 0.2,
+        "incident_edge": "A-B",
+        "incident_capacity_factor": 0.25
+      },
+      "routing_feedback": {
+        "dynamic_route_choice": true
+      }
+    },
+    "controller_score": {
+      "base_phase_score": "normalized_queue + 0.75 * forecast * confidence + 0.5 * normalized_wait",
+      "forecast_confidence": "forecast / (forecast + normalized_interval_half_width)",
+      "downstream_storage": "mean remaining-capacity fraction of the next links for queued vehicles eligible under the phase, corrupted by the configured sensor noise/missingness",
+      "green_duration": "min_green_steps + int(selected_phase_score * 4), clamped to configured green limits"
+    },
+    "dynamic_route_edge_cost": "edge travel steps + edge travel steps * max(0, configured road capacity / current edge capacity - 1) + 0.65 * downstream queue size + downstream occupancy * max green steps + estimated signal delay",
+    "confidence_interval": "Normal-approximation 95% CI over independent seed means; paired deltas use matched seeds. Interpret cautiously for small seed counts.",
+    "network": {
+      "nodes": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "edges": [
+        [
+          "A",
+          "B"
+        ],
+        [
+          "A",
+          "C"
+        ],
+        [
+          "B",
+          "D"
+        ],
+        [
+          "C",
+          "D"
+        ]
+      ],
+      "lane_capacity": 80,
+      "road_capacity": 12,
+      "base_demand_per_step": 3.0,
+      "min_green_steps": 2,
+      "max_green_steps": 8,
+      "clearance_steps": 1,
+      "edge_travel_steps": 8,
+      "approach_travel_steps": 3
+    }
+  },
+  "software": {
+    "python": "3.14.6",
+    "scikit_learn": "1.9.1"
+  },
+  "artifacts": {
+    "model": "results\\router_smoke\\approach_arrival_random_forest.joblib",
+    "raw_runs": "results\\router_smoke\\research_runs.csv",
+    "summary": "results\\router_smoke\\research_summary.csv",
+    "protocol": "results\\router_smoke\\research_protocol.json"
+  }
+}
